@@ -3,7 +3,8 @@
  * Handles authentication, request/response formatting, and error handling.
  */
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "";
+const BASE_URL = API_URL;
 
 /**
  * Custom error class for API errors.
@@ -68,6 +69,15 @@ async function fetchApi<T>(
     headers,
   });
 
+  // Handle 401 Unauthorized - clear token and redirect to login
+  if (response.status === 401) {
+    clearAuthToken();
+    // Only redirect if we're in the browser and not already on login/register page
+    if (typeof window !== "undefined" && !window.location.pathname.includes("/login") && !window.location.pathname.includes("/register")) {
+      window.location.href = "/login";
+    }
+  }
+
   // Handle errors
   if (!response.ok) {
     let errorData;
@@ -97,9 +107,13 @@ export interface RegisterRequest {
 }
 
 export interface RegisterResponse {
-  id: string;
-  email: string;
-  is_active: boolean;
+  access_token: string;
+  token_type: string;
+  user: {
+    id: string;
+    email: string;
+    is_active: boolean;
+  };
 }
 
 export interface LoginRequest {
@@ -117,10 +131,13 @@ export const authApi = {
    * Register a new user account.
    */
   register: async (data: RegisterRequest): Promise<RegisterResponse> => {
-    return fetchApi<RegisterResponse>("/api/auth/register", {
+    const response = await fetchApi<RegisterResponse>("/api/auth/register", {
       method: "POST",
       body: JSON.stringify(data),
     });
+    // Store the token after registration
+    setAuthToken(response.access_token);
+    return response;
   },
 
   /**

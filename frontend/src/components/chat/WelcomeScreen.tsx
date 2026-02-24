@@ -56,9 +56,9 @@ export function WelcomeScreen({ onStarterPrompt }: WelcomeScreenProps) {
 
       {/* Starter Prompts Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full max-w-2xl">
-        {starterPrompts.map((item, index) => (
+        {starterPrompts.map((item) => (
           <Button
-            key={index}
+            key={item.prompt}
             variant="outline"
             className="h-auto p-4 justify-start text-left flex flex-col items-start gap-1 hover:bg-accent/50 hover:border-primary/30 transition-all"
             onClick={() => onStarterPrompt(item.prompt)}

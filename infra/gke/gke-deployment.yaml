@@ -1,0 +1,176 @@
+# [Task]: T127
+# [Spec]: F-011 (US14)
+# [Description]: Google Kubernetes Engine (GKE) deployment configuration
+
+# =============================================================================
+# GKE CLUSTER SETUP
+# =============================================================================
+
+# Prerequisites:
+# - Google Cloud SDK installed: https://cloud.google.com/sdk/docs/install
+# - kubectl installed
+# - helm installed
+
+# Step 1: Set project
+# gcloud config set project todo-app-project
+
+# Step 2: Create cluster
+# gcloud container clusters create todo-app-gke \
+#   --region us-central1 \
+#   --node-pool-name=default-pool \
+#   --num-nodes=3 \
+#   --enable-autoscaling \
+#   --min-nodes=1 \
+#   --max-nodes=5 \
+#   --enable-stackdriver-kubernetes
+
+# Step 3: Get credentials
+# gcloud container clusters get-credentials todo-app-gke --region us-central1
+
+# Step 4: Enable Workload Identity
+# gcloud container clusters update todo-app-gke \
+#   --region us-central1 \
+#   --enable-workload-identity
+
+# =============================================================================
+# GKE CLUSTER =============================================================================
+
+apiVersion: v1
+ CONFIGURATION
+#kind: Namespace
+metadata:
+  name: todo-app
+---
+# GCP Secret Manager for Dapr
+apiVersion: dapr.io/v1alpha1
+kind: Component
+metadata:
+  name: gcp-secret-manager
+  namespace: todo-app
+spec:
+  type: secretstores.gcp.secretmanager
+  version: v1
+  metadata:
+    - name: projectId
+      value: "todo-app-project"
+---
+# GCP Cloud Storage for state
+apiVersion: dapr.io/v1alpha1
+kind: Component
+metadata:
+  name: gcs-statestore
+  namespace: todo-app
+spec:
+  type: state.gcp.firestore
+  version: v1
+  metadata:
+    - name: projectId
+      value: "todo-app-project"
+    - name: collectionName
+      value: "todo_state"
+---
+# GCP Pub/Sub for event-driven architecture
+apiVersion: dapr.io/v1alpha1
+kind: Component
+metadata:
+  name: gcp-pubsub
+  namespace: todo-app
+spec:
+  type: pubsub.gcp.pubsub
+  version: v1
+  metadata:
+    - name: projectId
+      value: "todo-app-project"
+    - name: consumerGroup
+      value: "todo-chatbot"
+---
+# Cloud SQL for PostgreSQL
+apiVersion: dapr.io/v1alpha1
+kind: Component
+metadata:
+  name: cloudsql-statestore
+  namespace: todo-app
+spec:
+  type: state.postgresql
+  version: v1
+  metadata:
+    - name: connectionString
+      secretKeyRef:
+        name: cloudsql-credentials
+        key: connectionString
+    - name: tableName
+      value: "dapr_state"
+---
+# Secret for Cloud SQL credentials
+apiVersion: v1
+kind: Secret
+metadata:
+  name: cloudsql-credentials
+  namespace: todo-app
+type: Opaque
+stringData:
+  connectionString: "postgresql://user:password@/cloudsql/project:region:instance?host=/cloudsql/project:region:instance"
+---
+# Workload Identity Service Account
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: todo-app-sa
+  namespace: todo-app
+  annotations:
+    iam.gke.io/gcp-service-account: todo-app-sa@todo-app-project.iam.gserviceaccount.com
+---
+# Ingress for external access (GKE Ingress)
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: todo-app-ingress
+  namespace: todo-app
+  annotations:
+    kubernetes.io/ingress.class: gce
+    networking.gke.io/frontend-config: todo-app-frontend-config
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+spec:
+  tls:
+    - hosts:
+        - todo-app.example.com
+      secretName: todo-app-tls
+  rules:
+    - host: todo-app.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: todo-chatbot-frontend
+                port:
+                  number: 80
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: todo-chatbot-backend
+                port:
+                  number: 8000
+---
+# Frontend Config for GKE
+apiVersion: networking.gke.io/v1
+kind: FrontendConfig
+metadata:
+  name: todo-app-frontend-config
+  namespace: todo-app
+spec:
+  redirectToHttps:
+    enabled: true
+  sslPolicy: todo-app-ssl-policy
+---
+# SSL Policy
+apiVersion: networking.gke.io/v1
+kind: SSLPolicy
+metadata:
+  name: todo-app-ssl-policy
+  namespace: todo-app
+spec:
+  profile: Modern
+  minTLSVersion: TLS_1_2

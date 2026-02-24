@@ -15,6 +15,7 @@ from enum import Enum
 if TYPE_CHECKING:
     from .user import User
     from .tag import Tag
+from .tag import TaskTag
 
 
 class Priority(str, Enum):
@@ -128,7 +129,7 @@ class Task(SQLModel, table=True):
     # Relationship: Many-to-many with tags
     tags: List["Tag"] = Relationship(
         back_populates="tasks",
-        link_model="TaskTag"
+        link_model=TaskTag
     )
 
     class Config:

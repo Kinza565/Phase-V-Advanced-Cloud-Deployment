@@ -660,7 +660,18 @@ class TasksService:
         """
         import concurrent.futures
         import asyncio
-        from services.events import event_publisher
+        
+        # Skip event publishing if DAPR is disabled
+        import os
+        if os.getenv("DAPR_ENABLED", "false").lower() != "true":
+            logger.debug(f"DAPR disabled - skipping event publish for {event_type}")
+            return
+        
+        try:
+            from services.events import event_publisher
+        except ImportError:
+            logger.warning("Event publisher not available - skipping event publish")
+            return
 
         def run_async_publish():
             """Run the async publishing in a new event loop."""

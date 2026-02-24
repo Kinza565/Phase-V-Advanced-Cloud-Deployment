@@ -11,7 +11,7 @@ spec:
   version: v1
   metadata:
     - name: brokers
-      value: "kafka-cluster-kafka-bootstrap.kafka:9092"
+      value: "kafka.kafka.svc.cluster.local:9092"
     - name: consumerGroup
       value: "todo-services"
     - name: authType

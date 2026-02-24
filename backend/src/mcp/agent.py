@@ -23,17 +23,40 @@ class ChatAgent:
                 "type": "function",
                 "function": {
                     "name": "add_task",
-                    "description": "Create a new todo task with a title and optional description.",
+                    "description": "Create a new todo task with a title and optional description, priority, due date, reminder, recurrence, and tags.",
                     "parameters": {
                         "type": "object",
                         "properties": {
                             "title": {
                                 "type": "string",
-                                "description": "The title of the task"
+                                "description": "The title of the task (required)"
                             },
                             "description": {
                                 "type": "string",
                                 "description": "Optional details about the task"
+                            },
+                            "priority": {
+                                "type": "string",
+                                "description": "Priority level: low, medium, or high (default: medium)"
+                            },
+                            "due_date": {
+                                "type": "string",
+                                "description": "Due date for the task (ISO format or natural language like 'tomorrow', 'next Friday')"
+                            },
+                            "remind_at": {
+                                "type": "string",
+                                "description": "Reminder time (ISO format or natural language like '1 hour before', 'tomorrow at 9am')"
+                            },
+                            "recurrence": {
+                                "type": "string",
+                                "description": "Recurrence pattern: none, daily, weekly, or monthly (default: none)"
+                            },
+                            "tags": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "description": "List of tag names for the task"
                             }
                         },
                         "required": ["title"]
@@ -130,6 +153,83 @@ If the tool execution fails, explain why.
         Process a message history and return the assistant's response.
         Handles tool calls automatically.
         """
+        # Check if OpenAI API key is configured
+        if not settings.OPENAI_API_KEY or settings.OPENAI_API_KEY.strip() == "":
+            return self._get_mock_response(history)
+        
+        # Check for mock mode or quota errors
+        try:
+            return self._call_openai(history)
+        except Exception as e:
+            error_msg = str(e)
+            if "quota" in error_msg.lower() or "429" in error_msg or "insufficient_quota" in error_msg:
+                return self._get_mock_response(history)
+            raise
+
+    def _get_mock_response(self, history: List[Dict[str, str]]) -> str:
+        """Return a mock response when API is not available."""
+        user_message = ""
+        for msg in reversed(history):
+            if msg.get("role") == "user":
+                user_message = msg.get("content", "").lower()
+                break
+        
+        # Simple mock responses based on message content
+        if "hello" in user_message or "hi" in user_message:
+            return """Hello! I'm your Todo Assistant. 
+
+I'm currently running in demo mode since the OpenAI API is not available.
+
+I can help you manage tasks! Here are some things you can ask me:
+- "Add a task to buy groceries"
+- "List all my tasks" 
+- "Complete the shopping task"
+- "Delete old tasks"
+
+Would you like me to help you with any of these?"""
+        
+        elif "add" in user_message or "create" in user_message or "new task" in user_message:
+            return """I'd be happy to help you add a task!
+
+In demo mode, please use the web interface or API to add tasks:
+- POST /api/tasks with JSON body like:
+  {"title": "Your task title", "description": "Optional description"}
+
+Or you can ask me in a different way and I'll simulate the response!"""
+        
+        elif "list" in user_message or "show" in user_message or "get" in user_message:
+            return """To see your tasks, you can:
+
+1. Visit the web interface at http://localhost:3001
+2. Or use the API: GET /api/tasks
+
+In full mode, I would show you all your tasks here!"""
+        
+        elif "complete" in user_message or "done" in user_message or "finish" in user_message:
+            return """To complete a task:
+
+1. Visit the web interface at http://localhost:3001
+2. Or use the API: PATCH /api/tasks/{task_id}
+
+In full mode, I would mark your task as completed!"""
+        
+        else:
+            return f"""I understand you're saying: "{user_message}"
+
+I'm running in demo mode due to API availability. 
+
+I can help you with:
+- Adding tasks
+- Listing tasks
+- Completing tasks
+- Updating tasks
+- Deleting tasks
+
+Try asking me something like "add a new task" or "show my tasks"!"""
+
+    def _call_openai(self, history: List[Dict[str, str]]) -> str:
+        """Make actual OpenAI API call."""
+        
         messages = [{"role": "system", "content": self._get_system_prompt()}] + history
         
         # First call to LLM

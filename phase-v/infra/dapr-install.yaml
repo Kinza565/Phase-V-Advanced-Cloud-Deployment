@@ -1,0 +1,360 @@
+# Dapr Installation and Configuration for DOKS
+# This file contains Kubernetes manifests for installing and configuring Dapr
+
+---
+# Dapr System Namespace
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: dapr-system
+  labels:
+    app.kubernetes.io/name: dapr
+    app.kubernetes.io/part-of: dapr
+
+---
+# Dapr Components Namespace
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: dapr-components
+  labels:
+    app.kubernetes.io/name: dapr
+    app.kubernetes.io/part-of: dapr
+
+---
+# Dapr Operator Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: dapr-operator
+  namespace: dapr-system
+  labels:
+    app: dapr-operator
+spec:
+  ports:
+    - port: 443
+      targetPort: 6000
+      name: grpc
+      protocol: TCP
+    - port: 8080
+      targetPort: 8080
+      name: http
+      protocol: TCP
+  selector:
+    app: dapr-operator
+
+---
+# Dapr Placement Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: dapr-placement
+  namespace: dapr-system
+  labels:
+    app: dapr-placement
+spec:
+  ports:
+    - port: 50000
+      targetPort: 50000
+      protocol: TCP
+  clusterIP: None
+
+---
+# Dapr Sidecar Injector
+apiVersion: v1
+kind: Service
+metadata:
+  name: dapr-sidecar-injector
+  namespace: dapr-system
+  labels:
+    app: dapr-sidecar-injector
+spec:
+  ports:
+    - port: 443
+      targetPort: 4000
+      name: https
+      protocol: TCP
+  selector:
+    app: dapr-sidecar-injector
+
+---
+# Dapr Sentry (mTLS)
+apiVersion: v1
+kind: Service
+metadata:
+  name: dapr-sentry
+  namespace: dapr-system
+  labels:
+    app: dapr-sentry
+spec:
+  ports:
+    - port: 443
+      targetPort: 50001
+      name: grpc
+      protocol: TCP
+  selector:
+    app: dapr-sentry
+
+---
+# Dapr Dashboard
+apiVersion: v1
+kind: Service
+metadata:
+  name: dapr-dashboard
+  namespace: dapr-system
+  labels:
+    app: dapr-dashboard
+spec:
+  type: ClusterIP
+  ports:
+    - port: 8080
+      targetPort: 8080
+      name: http
+      protocol: TCP
+  selector:
+    app: dapr-dashboard
+
+---
+# Helm Values for Dapr Installation
+# Save as: infra/dapr-values.yaml
+# Install with: helm install dapr dapr/dapr -f infra/dapr-values.yaml -n dapr-system --wait
+daprValuesYaml: |
+  # Dapr Helm Values Configuration
+  # Save this section as infra/dapr-values.yaml
+  
+  # Global settings
+  global:
+    # Dapr namespace
+    daprSystemNamespace: dapr-system
+    
+    # Dapr components namespace
+    daprComponentsNamespace: dapr-components
+    
+    # Log level
+    logLevel: info
+    
+    # Image pull policy
+    imagePullPolicy: Always
+    
+    # Image tag
+    # Use latest stable version from https://github.com/dapr/dapr/releases
+    imageTag: 1.13.0
+    
+    # High availability
+    ha:
+      enabled: false  # Set to true for production
+  
+  # Dapr Operator
+  operator:
+    # Replica count
+    replicaCount: 1
+    
+    # Resources
+    resources:
+      limits:
+        memory: 256Mi
+      requests:
+        memory: 128Mi
+  
+  # Dapr Placement
+  placement:
+    # Replica count (use 3 or 5 for HA)
+    replicaCount: 1
+    
+    # Resources
+    resources:
+      limits:
+        memory: 256Mi
+      requests:
+        memory: 128Mi
+  
+  # Dapr Sidecar Injector
+  injector:
+    # Enable sidecar injection
+    enabled: true
+    
+    # Replica count
+    replicaCount: 1
+    
+    # Sidecar resources
+    sidecar:
+      resources:
+        limits:
+          memory: 256Mi
+        requests:
+          memory: 128Mi
+    
+    # Enable specific namespaces (empty = all namespaces)
+    namespaces: ""
+    
+    # Skip webhook cert verification (use false in production)
+    skipWebhookCertVerification: false
+  
+  # Dapr Sentry (mTLS)
+  sentry:
+    # Enable mTLS
+    enabled: false  # Enable for production
+    
+    # Replica count
+    replicaCount: 1
+    
+    # Resources
+    resources:
+      limits:
+        memory: 256Mi
+      requests:
+        memory: 128Mi
+  
+  # Dapr Dashboard
+  dashboard:
+    # Enable dashboard
+    enabled: true
+    
+    # Replica count
+    replicaCount: 1
+    
+    # Resources
+    resources:
+      limits:
+        memory: 256Mi
+      requests:
+        memory: 128Mi
+  
+  # Prometheus
+  prometheus:
+    # Enable Prometheus metrics
+    enabled: true
+    # Prometheus port
+    port: 9090
+  
+  # Redis (for state store and pub/sub)
+  redis:
+    # Enable embedded Redis
+    enabled: false  # Use external Redis in production
+
+---
+# Dapr Component for Kafka Pub/Sub
+# Save as: dapr/components/kafka-pubsub.yaml
+kafkaPubsubComponent: |
+  apiVersion: dapr.io/v1alpha1
+  kind: Component
+  metadata:
+    name: kafka-pubsub
+    namespace: dapr-components
+  spec:
+    type: pubsub.kafka
+    version: v1
+    metadata:
+      - name: brokers
+        value: "kafka-service.default.svc.cluster.local:9092"
+      - name: consumerGroup
+        value: "dapr-consumer-group"
+      - name: authType
+        value: "none"
+      - name: publishTopics
+        value: "orders,payments"
+      - name: subscribeTopics
+        value: "orders,payments"
+      - name: maxMessageBytes
+        value: 1024
+      - name: retryInterval
+        value: "10ms"
+      - name: retryThreshold
+        value: "3"
+
+---
+# Dapr Component for Redis State Store
+# Save as: dapr/components/statestore.yaml
+redisStateStore: |
+  apiVersion: dapr.io/v1alpha1
+  kind: Component
+  metadata:
+    name: statestore
+    namespace: dapr-components
+  spec:
+    type: state.redis
+    version: v1
+    metadata:
+      - name: redisHost
+        value: "redis-master:6379"
+      - name: redisPassword
+        value: ""
+      - name: keyPrefix
+        value: "statestore"
+
+---
+# Installation Commands Reference
+installationCommands: |
+  # ============================================
+  # DAPR INSTALLATION COMMANDS
+  # ============================================
+  
+  # Step 1: Add Dapr Helm repository
+  helm repo add dapr https://dapr.github.io/helm-charts
+  helm repo update
+  
+  # Step 2: Install Dapr on the cluster
+  helm install dapr dapr/dapr \
+    --namespace dapr-system \
+    --create-namespace \
+    --set global.image.tag=1.13.0 \
+    --wait \
+    --timeout 5m0s
+  
+  # Or use custom values file
+  # helm install dapr dapr/dapr -f infra/dapr-values.yaml -n dapr-system --wait
+  
+  # Step 3: Verify Dapr installation
+  kubectl get pods -n dapr-system
+  
+  # Step 4: Deploy Dapr components
+  # Note: Make sure Kafka is deployed first
+  kubectl apply -f dapr/components/kafka-pubsub.yaml
+  kubectl apply -f dapr/components/statestore.yaml
+  
+  # Step 5: Verify components
+  kubectl get components -n dapr-components
+  
+  # Step 6: Access Dapr Dashboard (port-forward)
+  kubectl port-forward -n dapr-system svc/dapr-dashboard 8080:8080
+  # Open http://localhost:8080 in browser
+
+---
+# Sidecar Annotation Reference
+# Add these annotations to your pod specs to enable Dapr sidecar
+sidecarAnnotations: |
+  # Dapr sidecar annotations
+  # Add to pod template spec:
+  
+  annotations:
+    dapr.io/enabled: "true"
+    dapr.io/app-id: "<your-app-id>"
+    dapr.io/app-port: "<your-app-port>"
+    dapr.io/config: "tracing"
+    dapr.io/metrics-port: "9090"
+    dapr.io/log-level: "info"
+    dapr.io/api-version: "v1.13.0"
+
+---
+# Example: Verify Dapr Installation
+verificationCommands: |
+  # Verify Dapr system pods are running
+  kubectl get pods -n dapr-system
+  
+  # Expected output:
+  # NAME                                     READY   STATUS    RESTARTS   AGE
+  # dapr-dashboard-xxx                      1/1     Running   0          2m
+  # dapr-operator-xxx                       1/1     Running   0          2m
+  # dapr-placement-xxx                      1/1     Running   0          2m
+  # dapr-sidecar-injector-xxx               1/1     Running   0          2m
+  # dapr-sentry-xxx                          1/1     Running   0          2m
+  
+  # Check Dapr components
+  kubectl get components -n dapr-components
+  
+  # Verify sidecar injection
+  kubectl get namespace -L dapr.io/enabled
+  # If you enabled sidecar injection for specific namespaces
+  
+  # Test Dapr sidecar on a pod
+  kubectl get pods -o jsonpath='{.items[*].metadata.annotations.dapr\.io/sidecar-injected}'

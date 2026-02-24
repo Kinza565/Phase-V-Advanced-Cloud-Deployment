@@ -1,0 +1,57 @@
+# Payment Service Kubernetes Service
+# Internal service for communication within the cluster
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: payment-service
+  namespace: default
+  labels:
+    app: payment-service
+    tier: backend
+    app.kubernetes.io/name: payment-service
+    app.kubernetes.io/component: backend
+  annotations:
+    description: "Payment service for processing payments"
+spec:
+  type: ClusterIP
+  ports:
+    # Main HTTP port
+    - port: 80
+      targetPort: 8002
+      protocol: TCP
+      name: http
+    # Dapr sidecar HTTP port
+    - port: 3500
+      targetPort: 3500
+      protocol: TCP
+      name: dapr
+    # Metrics port
+    - port: 9090
+      targetPort: 9090
+      protocol: TCP
+      name: metrics
+  selector:
+    app: payment-service
+
+---
+# Headless service for Dapr service-to-service discovery
+apiVersion: v1
+kind: Service
+metadata:
+  name: payment-service-headless
+  namespace: default
+  labels:
+    app: payment-service
+    tier: backend
+spec:
+  type: ClusterIP
+  clusterIP: None
+  ports:
+    - port: 8002
+      targetPort: 8002
+      protocol: TCP
+      name: http
+  selector:
+    app: payment-service

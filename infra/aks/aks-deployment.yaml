@@ -1,0 +1,170 @@
+# [Task]: T126
+# [Spec]: F-011 (US14)
+# [Description]: Azure Kubernetes Service (AKS) deployment configuration
+
+# =============================================================================
+# AKS CLUSTER SETUP
+# =============================================================================
+
+# Prerequisites:
+# - Azure CLI installed: https://docs.microsoft.com/cli/azure/install-azure-cli
+# - kubectl installed
+# - helm installed
+
+# Step 1: Login to Azure
+# az login
+
+# Step 2: Create resource group
+# az group create --name todo-app-rg --location eastus
+
+# Step 3: Create AKS cluster
+# az aks create \
+#   --resource-group todo-app-rg \
+#   --name todo-app-aks \
+#   --node-count 3 \
+#   --enable-addons monitoring \
+#   --enable-msi-auth-for-monitoring true \
+#   --generate-ssh-keys
+
+# Step 4: Get credentials
+# az aks get-credentials --resource-group todo-app-rg --name todo-app-aks
+
+# =============================================================================
+# AKS CLUSTER CONFIGURATION
+# =============================================================================
+
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: todo-app
+---
+# Azure Key Vault Secret Store for Dapr
+apiVersion: dapr.io/v1alpha1
+kind: Component
+metadata:
+  name: azure-keyvault-secrets
+  namespace: todo-app
+spec:
+  type: secretstores.azure.keyvault
+  version: v1
+  metadata:
+    - name: vaultName
+      value: "todo-app-keyvault"
+    - name: tenantId
+      value: "<your-tenant-id>"
+    # Use Azure Managed Identity for authentication
+    - name: azureEnvironment
+      value: "AZUREPUBLICCLOUD"
+---
+# Azure Blob Storage for state (optional backup)
+apiVersion: dapr.io/v1alpha1
+kind: Component
+metadata:
+  name: blob-statestore
+  namespace: todo-app
+spec:
+  type: state.azure.blobstorage
+  version: v1
+  metadata:
+    - name: storageAccount
+      value: "todoappstorage"
+    - name: containerName
+      value: "statestore"
+    - name: azureEnvironment
+      value: "AZUREPUBLICCLOUD"
+    # Use Managed Identity
+    - name: authType
+      value: "ManagedIdentity"
+---
+# Azure Service Bus for pub/sub (alternative to Kafka)
+apiVersion: dapr.io/v1alpha1
+kind: Component
+metadata:
+  name: servicebus-pubsub
+  namespace: todo-app
+spec:
+  type: pubsub.azure.servicebus
+  version: v1
+  metadata:
+    - name: namespaceName
+      value: "todo-app-servicebus"
+    - name: consumerID
+      value: "todo-chatbot"
+    - name: authType
+      value: "ManagedIdentity"
+---
+# Azure Database for PostgreSQL connection
+apiVersion: dapr.io/v1alpha1
+kind: Component
+metadata:
+  name: postgres-statestore
+  namespace: todo-app
+spec:
+  type: state.postgresql
+  version: v1
+  metadata:
+    - name: connectionString
+      secretKeyRef:
+        name: postgres-credentials
+        key: connectionString
+    - name: tableName
+      value: "dapr_state"
+---
+# Secret for PostgreSQL credentials
+apiVersion: v1
+kind: Secret
+metadata:
+  name: postgres-credentials
+  namespace: todo-app
+type: Opaque
+stringData:
+  connectionString: "postgresql://user:password@todo-app-postgres.postgres.database.azure.com:5432/todo_chatbot?sslmode=require"
+---
+# Ingress controller for external access
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: todo-app-ingress
+  namespace: todo-app
+  annotations:
+    kubernetes.io/ingress.class: azure/application-gateway
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+spec:
+  tls:
+    - hosts:
+        - todo-app.example.com
+      secretName: todo-app-tls
+  rules:
+    - host: todo-app.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: todo-chatbot-frontend
+                port:
+                  number: 80
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: todo-chatbot-backend
+                port:
+                  number: 8000
+---
+# Azure Monitor ConfigMap for scraping metrics
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: azure-monitor-config
+  namespace: todo-app
+data:
+  schema-version: v1
+  config-version: ver1
+  metrics:
+    - name: cpu
+      drop: ["cpu/limit"]
+    - name: memory
+      drop: ["memory/limit"]

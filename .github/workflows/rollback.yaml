@@ -1,0 +1,201 @@
+# [Task]: T131
+# [Spec]: F-011 (US13)
+# [Description]: GitHub Actions workflow for rolling back deployments
+
+name: Rollback Deployment
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Environment to rollback'
+        required: true
+        type: choice
+        options:
+          - staging
+          - production
+      reason:
+        description: 'Reason for rollback'
+        required: true
+      target_version:
+        description: 'Target version to rollback to (optional, defaults to previous)'
+        required: false
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_PREFIX: ${{ github.repository_owner }}/todo-chatbot
+  HELM_CHART_PATH: ./helm/todo-chatbot
+
+jobs:
+  rollback:
+    name: Rollback ${{ github.event.inputs.environment }}
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ github.event.inputs.environment }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v3
+        with:
+          version: '3.13.0'
+
+      - name: Set up kubectl
+        uses: azure/setup-kubectl@v3
+        with:
+          version: 'v1.28.0'
+
+      - name: Configure Kubernetes context
+        uses: azure/k8s-set-context@v3
+        with:
+          method: kubeconfig
+          kubeconfig: ${{ secrets.STAGING_KUBECONFIG }}
+        if: github.event.inputs.environment == 'staging'
+
+      - name: Configure Kubernetes context (production)
+        uses: azure/k8s-set-context@v3
+        with:
+          method: kubeconfig
+          kubeconfig: ${{ secrets.PRODUCTION_KUBECONFIG }}
+        if: github.event.inputs.environment == 'production'
+
+      - name: Get rollback target version
+        id: version
+        run: |
+          if [ -n "${{ github.event.inputs.target_version }}" ]; then
+            echo "version=${{ github.event.inputs.target_version }}" >> $GITHUB_OUTPUT
+          else
+            # Get previous release version from Helm
+            PREVIOUS_VERSION=$(helm history todo-chatbot -n todo-app-${{ github.event.inputs.environment }} -o json 2>/dev/null | jq -r '.[-2].version // empty')
+            if [ -z "$PREVIOUS_VERSION" ]; then
+              echo "No previous version found, using last successful image tag"
+              # Get the last successful deployment's image tag
+              PREVIOUS_VERSION=$(kubectl get deployment -n todo-app-${{ github.event.inputs.environment }} -o jsonpath='{.items[0].spec.template.spec.containers[0].image}' | cut -d':' -f2)
+            fi
+            echo "version=$PREVIOUS_VERSION" >> $GITHUB_OUTPUT
+          fi
+          echo "Rolling back to version: ${{ steps.version.outputs.version }}"
+
+      - name: Rollback Helm release
+        run: |
+          helm rollback todo-chatbot \
+            --namespace todo-app-${{ github.event.inputs.environment }} \
+            --revision ${{ steps.version.outputs.version }}
+
+      - name: Wait for rollback to complete
+        run: |
+          kubectl rollout status deployment/todo-chatbot-backend \
+            -n todo-app-${{ github.event.inputs.environment }} \
+            --timeout=300s
+          kubectl rollout status deployment/todo-chatbot-frontend \
+            -n todo-app-${{ github.event.inputs.environment }} \
+            --timeout=300s
+
+      - name: Verify rollback
+        run: |
+          echo "Verifying rollback..."
+          BACKEND_IMAGE=$(kubectl get deployment todo-chatbot-backend -n todo-app-${{ github.event.inputs.environment }} -o jsonpath='{.spec.template.spec.containers[0].image}')
+          FRONTEND_IMAGE=$(kubectl get deployment todo-chatbot-frontend -n todo-app-${{ github.event.inputs.environment }} -o jsonpath='{.spec.template.spec.containers[0].image}')
+          echo "Backend image: $BACKEND_IMAGE"
+          echo "Frontend image: $FRONTEND_IMAGE"
+
+      - name: Create rollback issue comment
+        if: always()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const issueNumber = '${{ github.event.inputs.environment }}' === 'production' ? 1 : 2;
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issueNumber,
+              body: `🔄 **Rollback Initiated**\n\n` +
+                `- **Environment**: ${{ github.event.inputs.environment }}\n` +
+                `- **Target Version**: ${{ steps.version.outputs.version }}\n` +
+                `- **Reason**: ${{ github.event.inputs.reason }}\n` +
+                `- **Triggered by**: ${{ github.actor }}\n` +
+                `- **Workflow**: [${{ github.run_id }}](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})`
+            })
+
+      - name: Notify Slack on success
+        if: success()
+        uses: slackapi/slack-github-action@v1.24.0
+        with:
+          payload: |
+            {
+              "text": "Rollback Successful",
+              "blocks": [
+                {
+                  "type": "header",
+                  "text": {
+                    "type": "plain_text",
+                    "text": "✅ Rollback Successful - ${{ github.event.inputs.environment }}"
+                  }
+                },
+                {
+                  "type": "section",
+                  "fields": [
+                    {
+                      "type": "mrkdwn",
+                      "text": "*Environment:*\n${{ github.event.inputs.environment }}"
+                    },
+                    {
+                      "type": "mrkdwn",
+                      "text": "*Version:*\n${{ steps.version.outputs.version }}"
+                    },
+                    {
+                      "type": "mrkdwn",
+                      "text": "*Reason:*\n${{ github.event.inputs.reason }}"
+                    },
+                    {
+                      "type": "mrkdwn",
+                      "text": "*Triggered by:*\n${{ github.actor }}"
+                    }
+                  ]
+                }
+              ]
+            }
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          SLACK_WEBHOOK_TYPE: INCOMING_WEBHOOK
+
+      - name: Notify Slack on failure
+        if: failure()
+        uses: slackapi/slack-github-action@v1.24.0
+        with:
+          payload: |
+            {
+              "text": "Rollback Failed",
+              "blocks": [
+                {
+                  "type": "header",
+                  "text": {
+                    "type": "plain_text",
+                    "text": "❌ Rollback Failed - ${{ github.event.inputs.environment }}"
+                  }
+                },
+                {
+                  "type": "section",
+                  "fields": [
+                    {
+                      "type": "mrkdwn",
+                      "text": "*Environment:*\n${{ github.event.inputs.environment }}"
+                    },
+                    {
+                      "type": "mrkdwn",
+                      "text": "*Error:*\nSee workflow logs"
+                    },
+                    {
+                      "type": "mrkdwn",
+                      "text": "*Triggered by:*\n${{ github.actor }}"
+                    }
+                  ]
+                }
+              ]
+            }
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          SLACK_WEBHOOK_TYPE: INCOMING_WEBHOOK

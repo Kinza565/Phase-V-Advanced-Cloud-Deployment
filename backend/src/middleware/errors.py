@@ -6,6 +6,8 @@ import logging
 from fastapi import Request, status
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
+from sqlalchemy.exc import SQLAlchemyError
+from jose.exceptions import JWTError
 
 logger = logging.getLogger(__name__)
 
@@ -30,6 +32,46 @@ class ErrorHandlingMiddleware(BaseHTTPMiddleware):
         try:
             response = await call_next(request)
             return response
+        except SQLAlchemyError as exc:
+            # Log database-specific errors
+            logger.exception(
+                f"Database error during request: {request.method} {request.url.path}"
+            )
+            
+            # Return a more helpful error for database issues
+            return JSONResponse(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                content={
+                    "detail": "Database service is unavailable. Please check your database connection and ensure it is running.",
+                    "type": "database_error"
+                }
+            )
+        except JWTError as exc:
+            # Handle JWT-specific errors
+            logger.warning(
+                f"JWT error during request: {request.method} {request.url.path} - {str(exc)}"
+            )
+            
+            return JSONResponse(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                content={
+                    "detail": "Invalid or expired token. Please login again.",
+                    "type": "auth_error"
+                }
+            )
+        except ValueError as exc:
+            # Handle value errors (e.g., invalid data format)
+            logger.warning(
+                f"Value error during request: {request.method} {request.url.path} - {str(exc)}"
+            )
+            
+            return JSONResponse(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                content={
+                    "detail": str(exc) or "Invalid request data",
+                    "type": "validation_error"
+                }
+            )
         except Exception as exc:
             # Log the full exception with stack trace
             logger.exception(
@@ -40,7 +82,7 @@ class ErrorHandlingMiddleware(BaseHTTPMiddleware):
             return JSONResponse(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 content={
-                    "detail": "Internal server error",
+                    "detail": "An unexpected error occurred. Please try again later.",
                     "type": "internal_error"
                 }
             )

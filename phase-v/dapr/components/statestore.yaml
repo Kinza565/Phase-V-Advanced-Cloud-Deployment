@@ -1,0 +1,99 @@
+# Dapr Redis State Store Component
+# This component enables microservices to persist state via Dapr's state management API
+# Uses Redis with persistent volume for data durability
+
+apiVersion: dapr.io/v1alpha1
+kind: Component
+metadata:
+  name: statestore
+  namespace: dapr-components
+spec:
+  type: state.redis
+  version: v1
+  metadata:
+    # Redis host (use service name from Redis deployment)
+    - name: redisHost
+      value: "redis-service.redis.svc.cluster.local:6379"
+    
+    # Redis password (use Kubernetes secret for production)
+    - name: redisPassword
+      secretRef: redis-password
+      authMode: secret
+    
+    # Key prefix for state store entries
+    - name: keyPrefix
+      value: "statestore"
+    
+    # Database number (0-15)
+    - name: redisDb
+      value: "0"
+    
+    # Connection timeout in seconds
+    - name: connectionTimeout
+      value: "5"
+    
+    # Enable TLS
+    - name: tlsEnable
+      value: "false"
+    
+    # Actor state store configuration
+    - name: actorStateStore
+      value: "false"
+    
+    # TTL for state entries (0 = no expiration)
+    - name: ttlInSeconds
+      value: "0"
+    
+    # Retry configuration
+    - name: retryCount
+      value: "3"
+    
+    # Consistency mode (strong|eventual)
+    - name: consistency
+      value: "eventual"
+
+---
+# Alternative: Redis Sentinel Configuration for HA
+apiVersion: dapr.io/v1alpha1
+kind: Component
+metadata:
+  name: statestore-sentinel
+  namespace: dapr-components
+spec:
+  type: state.redis
+  version: v1
+  metadata:
+    - name: redisHost
+      value: "redis-master,redis-replica-1,redis-replica-2"
+    - name: redisPassword
+      secretRef: redis-password
+      authMode: secret
+    - name: keyPrefix
+      value: "statestore"
+    - name: sentinelMasterName
+      value: "mymaster"
+    - name: sentinel
+      value: "true"
+    - name: tlsEnable
+      value: "false"
+
+---
+# Alternative: PostgreSQL State Store (for production with strong consistency)
+apiVersion: dapr.io/v1alpha1
+kind: Component
+metadata:
+  name: postgres-statestore
+  namespace: dapr-components
+spec:
+  type: state.postgresql
+  version: v1
+  metadata:
+    - name: connectionString
+      secretRef: postgres-conn-string
+      authMode: secret
+    - name: schema
+      value: "dapr"
+    - name: tableName
+      value: "state"
+    - name: pemPath
+      value: ""

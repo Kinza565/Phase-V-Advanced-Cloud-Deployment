@@ -15,13 +15,21 @@ from models.message import Message
 
 
 # Create database engine with connection pooling
-engine = create_engine(
-    settings.DATABASE_URL,
-    echo=settings.DEBUG,  # Log SQL queries in debug mode
-    pool_pre_ping=True,   # Verify connections before using them
-    pool_size=5,          # Connection pool size
-    max_overflow=10,      # Max overflow connections
-)
+# For SQLite, we need special connect_args
+if settings.DATABASE_URL.startswith("sqlite"):
+    engine = create_engine(
+        settings.DATABASE_URL,
+        echo=settings.DEBUG,  # Log SQL queries in debug mode
+        connect_args={"check_same_thread": False},  # Required for SQLite
+    )
+else:
+    engine = create_engine(
+        settings.DATABASE_URL,
+        echo=settings.DEBUG,  # Log SQL queries in debug mode
+        pool_pre_ping=True,   # Verify connections before using them
+        pool_size=5,          # Connection pool size
+        max_overflow=10,      # Max overflow connections
+    )
 
 
 def create_db_and_tables():

@@ -8,11 +8,30 @@ Tags are case-insensitive (stored lowercase) and user-scoped.
 from sqlmodel import SQLModel, Field, Relationship
 from uuid import UUID, uuid4
 from datetime import datetime, timezone
-from typing import Optional, List, TYPE_CHECKING
+from typing import Optional, List, TYPE_CHECKING, Union
 
 if TYPE_CHECKING:
     from .task import Task
     from .user import User
+
+
+class TaskTag(SQLModel, table=True):
+    """
+    Junction table for many-to-many relationship between Task and Tag.
+    """
+    __tablename__ = "task_tags"
+
+    task_id: UUID = Field(
+        foreign_key="tasks.id",
+        primary_key=True,
+        nullable=False
+    )
+
+    tag_id: UUID = Field(
+        foreign_key="tags.id",
+        primary_key=True,
+        nullable=False
+    )
 
 
 class Tag(SQLModel, table=True):
@@ -48,10 +67,10 @@ class Tag(SQLModel, table=True):
         nullable=False
     )
 
-    # Relationships
+    # Relationships - define after TaskTag class is available
     tasks: List["Task"] = Relationship(
         back_populates="tags",
-        link_model="TaskTag"
+        link_model=TaskTag
     )
 
     def __init__(self, **data):
@@ -67,22 +86,3 @@ class Tag(SQLModel, table=True):
                 "name": "work",
             }
         }
-
-
-class TaskTag(SQLModel, table=True):
-    """
-    Junction table for many-to-many relationship between Task and Tag.
-    """
-    __tablename__ = "task_tags"
-
-    task_id: UUID = Field(
-        foreign_key="tasks.id",
-        primary_key=True,
-        nullable=False
-    )
-
-    tag_id: UUID = Field(
-        foreign_key="tags.id",
-        primary_key=True,
-        nullable=False
-    )

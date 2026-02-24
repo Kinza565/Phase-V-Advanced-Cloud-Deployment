@@ -1,0 +1,47 @@
+# [Task]: T009
+# [Spec]: F-008 (R-008.4)
+# [Description]: Dapr cron binding for scheduled reminder processing job
+apiVersion: dapr.io/v1alpha1
+kind: Component
+metadata:
+  name: reminder-cron-binding
+  namespace: todo-app
+spec:
+  type: bindings.cron
+  version: v1
+  metadata:
+    # Run every minute to check for due reminders
+    - name: schedule
+      value: "@every 1m"
+---
+# [Task]: T009
+# [Spec]: F-008 (R-008.4)
+# [Description]: Dapr cron binding for daily recurring task processing
+apiVersion: dapr.io/v1alpha1
+kind: Component
+metadata:
+  name: recurring-task-cron-binding
+  namespace: todo-app
+spec:
+  type: bindings.cron
+  version: v1
+  metadata:
+    # Run every hour to check for recurring tasks that need to be created
+    - name: schedule
+      value: "@every 1h"
+---
+# [Task]: T009
+# [Spec]: F-008 (R-008.4)
+# [Description]: Dapr cron binding for daily cleanup job
+apiVersion: dapr.io/v1alpha1
+kind: Component
+metadata:
+  name: cleanup-cron-binding
+  namespace: todo-app
+spec:
+  type: bindings.cron
+  version: v1
+  metadata:
+    # Run daily at 2 AM UTC to cleanup old data
+    - name: schedule
+      value: "0 2 * * *"

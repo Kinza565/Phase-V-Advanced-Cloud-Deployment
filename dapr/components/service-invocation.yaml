@@ -1,0 +1,46 @@
+# [Task]: T010
+# [Spec]: F-008 (R-008.5)
+# [Description]: Dapr service invocation configuration and documentation
+# =============================================================================
+# DAPR SERVICE INVOCATION CONFIGURATION
+# =============================================================================
+# The services use Dapr sidecar for service-to-service invocation.
+# Each service is configured with a unique app-id for service discovery.
+
+# Service App IDs (configured in Helm values and deployment manifests):
+# - backend: app-id = "todo-chatbot-backend"
+# - notification-service: app-id = "todo-chatbot-notification-service"
+# - recurring-service: app-id = "todo-chatbot-recurring-service"
+
+# =============================================================================
+# RETRY CONFIGURATION
+# =============================================================================
+# Dapr handles retries automatically with exponential backoff.
+# Configure via daprd command-line arguments or annotations in deployments:
+
+# dapr.io/retry-enabled: "true"
+# dapr.io/retry-interval: "100ms"
+# dapr.io/retry-max-interval: "10s"
+# dapr.io/retry-max-retries: "3"
+
+# =============================================================================
+# CIRCUIT BREAKER
+# =============================================================================
+# Enable circuit breaker for fault tolerance:
+
+# dapr.io/circuit-breaker-enabled: "true"
+# dapr.io/circuit-breaker-err-threshold: "3"
+# dapr.io/circuit-breaker-succeed-err-threshold: "1"
+# dapr.io/circuit-breaker-timeout: "30s"
+
+# =============================================================================
+# SERVICE INVOCATION EXAMPLES (to be used in code)
+# =============================================================================
+# Invoke a service using Dapr HTTP API:
+# POST http://localhost:3500/v1.0/invoke/<app-id>/method/<endpoint>
+
+# Example: Backend calling Notification Service
+# POST http://localhost:3500/v1.0/invoke/todo-chatbot-notification-service/method/api/reminders/handle
+
+# Example: Backend calling Recurring Service
+# POST http://localhost:3500/v1.0/invoke/todo-chatbot-recurring-service/method/api/events/task

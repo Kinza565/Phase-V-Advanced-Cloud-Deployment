@@ -10,10 +10,10 @@ class Settings(BaseSettings):
     """Application settings loaded from environment variables."""
 
     # Database Configuration
-    DATABASE_URL: str
+    DATABASE_URL: str = "sqlite:///./taskai.db"
 
     # JWT Configuration
-    JWT_SECRET: str
+    JWT_SECRET: str = "your-super-secret-jwt-key-min-32-chars"
     JWT_ALGORITHM: str = "HS256"
     JWT_EXPIRATION_HOURS: int = 24
 
@@ -30,8 +30,8 @@ class Settings(BaseSettings):
     PORT: int = 8000
 
     # OpenAI Configuration
-    OPENAI_API_KEY: str
-    OPENAI_MODEL: str = "gpt-4.1-2025-04-14"
+    OPENAI_API_KEY: str = ""
+    OPENAI_MODEL: str = "gpt-3.5-turbo"
 
     # Email Configuration (Resend)
     RESEND_API_KEY: str = ""
@@ -39,7 +39,7 @@ class Settings(BaseSettings):
     FRONTEND_URL: str = "http://localhost:3000"
 
     # Phase 5: Dapr Configuration [Task: T089]
-    DAPR_ENABLED: bool = True
+    DAPR_ENABLED: bool = False
     DAPR_HTTP_PORT: int = 3500
     PUBSUB_NAME: str = "kafka-pubsub"
 

@@ -11,5 +11,3 @@ spec:
   topic: reminders
   routes:
     default: /api/reminders/handle
-  scopes:
-    - notification-service

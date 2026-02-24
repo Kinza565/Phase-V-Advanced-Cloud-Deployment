@@ -24,17 +24,17 @@ services:
     ports:
       - "8000:8000"
     environment:
-      DATABASE_URL: ${DATABASE_URL:-postgresql://taskai:${POSTGRES_PASSWORD:-taskai_secret}@postgres:5432/taskai}
+      DATABASE_URL: postgresql://taskai:taskai_secret@postgres:5432/taskai
       JWT_SECRET: ${JWT_SECRET:-your-super-secret-jwt-key-min-32-chars}
       JWT_ALGORITHM: HS256
       JWT_EXPIRATION_HOURS: 24
-      CORS_ORIGINS: http://localhost:3000
-      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      CORS_ORIGINS: http://localhost:3000,http://localhost:3001,http://127.0.0.1:3000,http://127.0.0.1:3001
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4.1-2025-04-14}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL:-onboarding@resend.dev}
-      FRONTEND_URL: http://localhost:3000
-      DEBUG: ${DEBUG:-false}
+      FRONTEND_URL: http://localhost:3001
+      DEBUG: "true"
     depends_on:
       postgres:
         condition: service_healthy
@@ -54,9 +54,10 @@ services:
     container_name: taskai-frontend
     restart: unless-stopped
     ports:
-      - "3000:3000"
+      - "3001:3000"
     environment:
       NEXT_PUBLIC_API_URL: http://localhost:8000
+      NODE_ENV: development
     depends_on:
       - backend
 

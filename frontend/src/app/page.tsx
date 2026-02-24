@@ -51,6 +51,10 @@ export default function Home() {
       setUser(profile);
     } catch (error) {
       console.error("Failed to load user profile:", error);
+      // Clear invalid token and reset auth state
+      localStorage.removeItem("auth_token");
+      setIsAuthenticated(false);
+      setUser(null);
     }
   };
 

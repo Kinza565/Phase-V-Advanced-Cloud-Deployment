@@ -11,5 +11,3 @@ spec:
   topic: task-events
   routes:
     default: /api/events/task
-  scopes:
-    - recurring-service

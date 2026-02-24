@@ -79,10 +79,20 @@ export function ChatLayout({ initialConversationId }: ChatLayoutProps) {
 
   const loadConversations = async () => {
     try {
+      const token = localStorage.getItem("auth_token");
+      if (!token) {
+        setIsInitializing(false);
+        return;
+      }
       const data = await conversationsApi.list();
       setConversations(data);
-    } catch (error) {
+    } catch (error: any) {
       console.error("Failed to load conversations:", error);
+      // If 401, clear auth and redirect to login
+      if (error?.status === 401) {
+        localStorage.removeItem("auth_token");
+        window.location.href = "/login";
+      }
     } finally {
       setIsInitializing(false);
     }

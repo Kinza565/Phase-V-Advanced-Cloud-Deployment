@@ -84,12 +84,33 @@ function AuthFormContent({ mode, googleEnabled }: AuthFormContentProps) {
       router.refresh();
     } catch (error) {
       if (error instanceof ApiError) {
-        const detail = error.data?.detail || error.statusText;
+        // Handle different error types from the backend
+        const errorType = error.data?.type;
+        let detail = error.data?.detail || error.statusText;
+        
+        // Provide more user-friendly messages for specific error types
+        switch (errorType) {
+          case "database_error":
+            detail = "Unable to connect to the server. Please ensure the backend is running and try again.";
+            break;
+          case "validation_error":
+            detail = error.data?.detail || "Please check your input and try again.";
+            break;
+          case "auth_error":
+            detail = "Authentication failed. Please check your credentials and try again.";
+            break;
+          default:
+            // For other errors, use the detail as-is
+            break;
+        }
+        
         setErrors({ general: detail });
         toast.error(detail);
+        console.error("API Error:", error);
       } else {
-        setErrors({ general: "An unexpected error occurred" });
+        setErrors({ general: "An unexpected error occurred. Please check if the backend is running." });
         toast.error("An unexpected error occurred");
+        console.error("Unexpected error:", error);
       }
     } finally {
       setIsLoading(false);
