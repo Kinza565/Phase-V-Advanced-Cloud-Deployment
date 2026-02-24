@@ -4,7 +4,6 @@
  */
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "";
-const BASE_URL = API_URL;
 
 /**
  * Custom error class for API errors.
